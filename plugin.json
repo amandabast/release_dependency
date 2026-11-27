@@ -1,0 +1,16 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "release-dependency",
+  "version": "0.1.0",
+  "description": "Review Jira release risks using deterministic findings and work-item evidence.",
+  "repository": "https://github.com/amandabast/release_dependency",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Release Risk & Dependency Analyst",
+        "shortDescription": "Review Jira release risks",
+        "category": "Productivity"
+      }
+    }
+  }
+}
