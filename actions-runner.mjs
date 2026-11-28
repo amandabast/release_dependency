@@ -1,11 +1,18 @@
 import { pathToFileURL } from 'node:url'
 import { analyze } from './analyze.mjs'
 
+class SafeRunError extends Error {}
+
 export async function run({ env = process.env, analyzeFn = analyze, fetchFn = fetch } = {}) {
-  // Keep the destination in repository secrets, never caller-controlled inputs.
-  const url = new URL(env.N8N_CALLBACK_URL)
+  // Keep the destination in repository configuration, never caller-controlled inputs.
+  let url
+  try {
+    url = new URL(env.N8N_CALLBACK_URL)
+  } catch {
+    throw new SafeRunError('N8N_CALLBACK_URL is missing or invalid. Set it in Actions Variables.')
+  }
   if (url.protocol !== 'https:' || url.username || url.password || !env.N8N_CALLBACK_TOKEN) {
-    throw new Error('Configure an HTTPS callback URL and callback token in repository secrets.')
+    throw new SafeRunError('Configure an HTTPS N8N_CALLBACK_URL variable and N8N_CALLBACK_TOKEN secret.')
   }
   let inputs
   let result
@@ -31,14 +38,34 @@ export async function run({ env = process.env, analyzeFn = analyze, fetchFn = fe
     result
   }
   const body = JSON.stringify(payload)
-  if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new Error('Result exceeds n8n webhook payload limit.')
-  const response = await fetchFn(url, {
+  if (Buffer.byteLength(body) > 16 * 1024 * 1024) throw new SafeRunError('Result exceeds n8n webhook payload limit.')
+  const status = ['ok', 'error', 'invalid_input', 'clarification_required'].includes(result.status)
+    ? result.status : 'unknown'
+  console.log('Analysis completed with status: ' + status + '. Sending result to n8n.')
+  let response
+  try {
+    response = await fetchFn(url, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
     headers: { 'content-type': 'application/json', 'x-analysis-token': env.N8N_CALLBACK_TOKEN },
     body
-  })
-  if (!response.ok) throw new Error(`n8n callback failed with HTTP ${response.status}.`)
-  await response.body?.cancel()
+    })
+  } catch (error) {
+    const detail = error?.name === 'TimeoutError'
+      ? 'Request timed out after 30 seconds. Set the n8n Webhook response to Immediately.'
+      : 'Connection failed or a redirect was rejected. Check the production webhook URL and network availability.'
+    throw new SafeRunError('n8n callback: ' + detail)
+  }
+  if (!response.ok) {
+    const hint = {
+      401: 'Check Header Auth: x-analysis-token must match N8N_CALLBACK_TOKEN.',
+      403: 'Check webhook authentication and access restrictions.',
+      404: 'Publish/activate the receiver workflow and verify its Production URL.',
+      405: 'Set the receiver Webhook HTTP method to POST.',
+      413: 'The receiver rejected the payload size.'
+    }[response.status] ?? 'Check the receiver workflow in n8n.'
+    throw new SafeRunError(`n8n callback failed with HTTP ${response.status}. ${hint}`)
+  }
+  await response.body?.cancel().catch(() => {})
   return result.status === 'error' ? 1 : 0
 }
 
@@ -46,9 +73,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     process.exitCode = await run()
     console.log('Analysis result delivered to n8n.')
-  } catch {
+  } catch (error) {
     // Avoid logging Jira evidence, secret URLs, tokens, or response bodies.
-    console.error('Run or callback failed. Check repository configuration and n8n executions before retrying.')
+    console.error(error instanceof SafeRunError ? error.message
+      : 'Run failed unexpectedly. Check repository configuration and n8n executions before retrying.')
     process.exitCode = 1
   }
 }
