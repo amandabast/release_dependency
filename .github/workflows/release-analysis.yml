@@ -42,13 +42,13 @@ jobs:
         run: node actions-runner.mjs
         env:
           ANALYSIS_INPUTS: ${{ toJSON(inputs) }}
-          JIRA_URL: ${{ secrets.JIRA_URL }}
-          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_URL: ${{ vars.JIRA_URL }}
+          JIRA_EMAIL: ${{ vars.JIRA_EMAIL }}
           JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
           JIRA_STORY_POINTS_FIELD: ${{ vars.JIRA_STORY_POINTS_FIELD }}
           JIRA_TIMEZONE: ${{ vars.JIRA_TIMEZONE }}
           JIRA_LINK_TYPES: ${{ vars.JIRA_LINK_TYPES || '{}' }}
           JIRA_WORKFLOW_ORDER: ${{ vars.JIRA_WORKFLOW_ORDER || '{}' }}
           JIRA_VERIFIED_FLEET_COVERAGE: ${{ vars.JIRA_VERIFIED_FLEET_COVERAGE }}
-          N8N_CALLBACK_URL: ${{ secrets.N8N_CALLBACK_URL }}
+          N8N_CALLBACK_URL: ${{ vars.N8N_CALLBACK_URL }}
           N8N_CALLBACK_TOKEN: ${{ secrets.N8N_CALLBACK_TOKEN }}
