@@ -27,7 +27,7 @@ export async function run({ env = process.env, analyzeFn = analyze, fetchFn = fe
     try { candidate = new URL(inputs.callback_url) } catch {
       throw new SafeRunError('Invalid callback_url.')
     }
-    if (candidate.origin !== url.origin || candidate.protocol !== 'https:' || candidate.username || candidate.password || candidate.search || candidate.hash || !/^\/webhook-waiting\/[A-Za-z0-9_-]+\/?$/.test(candidate.pathname)) {
+    if (candidate.origin !== url.origin || candidate.protocol !== 'https:' || candidate.username || candidate.password || ([...candidate.searchParams.keys()].some(key => key !== 'signature') || candidate.searchParams.getAll('signature').length > 1 || (candidate.searchParams.has('signature') && !/^[a-fA-F0-9]{64}$/.test(candidate.searchParams.get('signature')))) || candidate.hash || !/^\/webhook-waiting\/[A-Za-z0-9_-]+\/?$/.test(candidate.pathname)) {
       throw new SafeRunError('callback_url must be an execution resume URL on the configured n8n origin.')
     }
     url = candidate
