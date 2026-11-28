@@ -1,0 +1,54 @@
+name: Release analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      fleet:
+        description: Jira project key
+        required: true
+        type: string
+      release:
+        description: FixVersion ID, exact name, or next
+        default: next
+        required: true
+        type: string
+      timeframe:
+        description: Analysis window
+        default: two_weeks
+        required: true
+        type: choice
+        options: [month, two_weeks, release_week]
+      request_id:
+        description: Optional n8n execution ID for correlation
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run tests
+        run: node --test
+      - name: Analyze Jira and send result to n8n
+        run: node actions-runner.mjs
+        env:
+          ANALYSIS_INPUTS: ${{ toJSON(inputs) }}
+          JIRA_URL: ${{ secrets.JIRA_URL }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          JIRA_STORY_POINTS_FIELD: ${{ vars.JIRA_STORY_POINTS_FIELD }}
+          JIRA_TIMEZONE: ${{ vars.JIRA_TIMEZONE }}
+          JIRA_LINK_TYPES: ${{ vars.JIRA_LINK_TYPES || '{}' }}
+          JIRA_WORKFLOW_ORDER: ${{ vars.JIRA_WORKFLOW_ORDER || '{}' }}
+          JIRA_VERIFIED_FLEET_COVERAGE: ${{ vars.JIRA_VERIFIED_FLEET_COVERAGE }}
+          N8N_CALLBACK_URL: ${{ secrets.N8N_CALLBACK_URL }}
+          N8N_CALLBACK_TOKEN: ${{ secrets.N8N_CALLBACK_TOKEN }}

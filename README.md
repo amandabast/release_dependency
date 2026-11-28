@@ -25,7 +25,87 @@ node --test
 
 Supply a FixVersion ID or exact name in `release` to target a specific release. Timeframes are `month`, `two_weeks`, and `release_week`. An optional ISO timestamp, `asOf`, controls the calendar and historical cutoff. Live Jira fields still describe current state, so a different `asOf` creates a data gap for those checks. A historical run requires a captured Jira snapshot for full reproducibility.
 
-## Call from n8n
+## Run in GitHub Actions with n8n Cloud (no separate host)
+
+The `Release analysis` workflow in `.github/workflows/release-analysis.yml` runs the
+same analysis directly on a GitHub runner and POSTs the result to n8n. No running
+`server.mjs`, hosting provider, or `ANALYSIS_API_TOKEN` is needed for this route.
+Commit and push these files to the repository's default branch before dispatching.
+
+### 1. Create the n8n result receiver
+
+Create a workflow starting with a **Webhook** node:
+
+| Setting | Value |
+| --- | --- |
+| HTTP Method | POST |
+| Path | release-analysis-result |
+| Authentication | Header Auth |
+| Header credential name | `x-analysis-token` |
+| Header credential value | A long random secret, also saved as `N8N_CALLBACK_TOKEN` below |
+| Respond | Immediately |
+
+Publish/activate this workflow and copy its **Production URL**. The test URL only
+works while listening for test events. Add a **Switch** after the Webhook, using
+`{{ $json.body.result.status }}`. Route `ok` to your AI review, and handle
+`clarification_required`, `invalid_input`, and `error` separately.
+
+The result is under `$json.body.result`: send `blockedWork` and `contextReview`
+to the AI reviewer and preserve `report`, rule results, and data gaps. Metadata
+includes `requestId`, `deliveryId`, and `runUrl`. The callback starts a separate
+n8n execution; it does not resume the dispatch node's execution.
+
+### 2. Configure GitHub
+
+In the repository, open **Settings > Secrets and variables > Actions**.
+Add these **repository secrets** (never put secret values in source files):
+
+| Secret | Value |
+| --- | --- |
+| `JIRA_URL` | `https://bastbox.atlassian.net` |
+| `JIRA_EMAIL` | Email associated with the Jira API token |
+| `JIRA_API_TOKEN` | Jira API token for an account with read access |
+| `N8N_CALLBACK_URL` | Published n8n webhook Production URL |
+| `N8N_CALLBACK_TOKEN` | The same secret used in the n8n Header Auth credential |
+
+In the **Variables** tab, add `JIRA_STORY_POINTS_FIELD` with the verified numeric
+Jira custom field ID. Optional variables: `JIRA_TIMEZONE`, `JIRA_LINK_TYPES`,
+`JIRA_WORKFLOW_ORDER`, and `JIRA_VERIFIED_FLEET_COVERAGE`. JSON mappings default to
+`{}` and verified coverage defaults to false. Keep coverage false until verified.
+
+### 3. Test in GitHub, then trigger from n8n
+
+Open **Actions > Release analysis > Run workflow**. Enter `APP`, a FixVersion ID
+or `next`, and `two_weeks`. Check the Actions run and the receiver's n8n Executions.
+
+Create a separate n8n starter workflow: **Manual Trigger > GitHub**. Configure:
+
+| GitHub node setting | Value |
+| --- | --- |
+| Resource / Operation | Workflow / Dispatch |
+| Owner | amandabast |
+| Repository | release_dependency |
+| Workflow | release-analysis.yml |
+| Ref | main (or your default branch) |
+
+Provide workflow inputs `fleet`, `release`, `timeframe`, and optionally
+`request_id` (use `{{ $execution.id }}` for correlation). A fine-grained GitHub
+token for dispatch needs access to this repository and **Actions: write**.
+Start with Manual Trigger; replace it with Schedule Trigger when ready.
+
+The runner uses Node 22 and requires no dependency installation. Inputs are passed
+as JSON through an environment variable, never interpolated into shell commands.
+Jira evidence is sent only to the configured callback, not printed in Actions logs
+or uploaded as artifacts. Callback redirects are rejected.
+
+Analysis errors are sent to n8n and mark the GitHub run failed. Callback failures
+also fail the run. There are no automatic callback retries: check n8n executions
+before rerunning to avoid duplicate downstream actions. Use `requestId` for
+deduplication if you add automatic delivery actions. Cancellation, runner setup
+failures, and the 30-minute job timeout may prevent a callback; inspect GitHub
+Actions for those failures. Payloads larger than n8n's 16 MiB limit fail delivery.
+
+## Alternative: call a hosted HTTP endpoint from n8n
 
 Set `ANALYSIS_API_TOKEN` and start `node server.mjs`. It listens on `127.0.0.1:8080` by default. If n8n runs elsewhere, put the service behind an HTTPS endpoint reachable by n8n and set `ANALYSIS_HOST` and `PORT` as required by the host.
 
