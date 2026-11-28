@@ -62,14 +62,19 @@ Add these **repository secrets** (never put secret values in source files):
 
 | Secret | Value |
 | --- | --- |
-| `JIRA_URL` | `https://bastbox.atlassian.net` |
-| `JIRA_EMAIL` | Email associated with the Jira API token |
 | `JIRA_API_TOKEN` | Jira API token for an account with read access |
-| `N8N_CALLBACK_URL` | Published n8n webhook Production URL |
 | `N8N_CALLBACK_TOKEN` | The same secret used in the n8n Header Auth credential |
 
-In the **Variables** tab, add `JIRA_STORY_POINTS_FIELD` with the verified numeric
-Jira custom field ID. Optional variables: `JIRA_TIMEZONE`, `JIRA_LINK_TYPES`,
+In the **Variables** tab, add:
+
+| Variable | Value |
+| --- | --- |
+| `JIRA_URL` | `https://bastbox.atlassian.net` |
+| `JIRA_EMAIL` | Email associated with the Jira API token |
+| `N8N_CALLBACK_URL` | Published n8n webhook Production URL |
+| `JIRA_STORY_POINTS_FIELD` | Verified numeric Jira custom field ID |
+
+Optional variables: `JIRA_TIMEZONE`, `JIRA_LINK_TYPES`,
 `JIRA_WORKFLOW_ORDER`, and `JIRA_VERIFIED_FLEET_COVERAGE`. JSON mappings default to
 `{}` and verified coverage defaults to false. Keep coverage false until verified.
 
