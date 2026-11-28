@@ -18,6 +18,10 @@ on:
         required: true
         type: choice
         options: [month, two_weeks, release_week]
+      callback_url:
+        description: Optional n8n execution resume URL
+        required: false
+        type: string
       request_id:
         description: Optional n8n execution ID for correlation
         type: string
