@@ -4,7 +4,7 @@ import { analyze } from './analyze.mjs'
 class SafeRunError extends Error {}
 
 export async function run({ env = process.env, analyzeFn = analyze, fetchFn = fetch } = {}) {
-  // Keep the destination in repository configuration, never caller-controlled inputs.
+  // Trust only the configured n8n origin; allow execution-specific resume paths.
   let url
   try {
     url = new URL(env.N8N_CALLBACK_URL)
@@ -21,6 +21,16 @@ export async function run({ env = process.env, analyzeFn = analyze, fetchFn = fe
     if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs)) throw new Error()
   } catch {
     result = { status: 'invalid_input', message: 'Expected JSON workflow inputs.' }
+  }
+  if (inputs?.callback_url) {
+    let candidate
+    try { candidate = new URL(inputs.callback_url) } catch {
+      throw new SafeRunError('Invalid callback_url.')
+    }
+    if (candidate.origin !== url.origin || candidate.protocol !== 'https:' || candidate.username || candidate.password || candidate.search || candidate.hash || !/^\/webhook-waiting\/[A-Za-z0-9_-]+\/?$/.test(candidate.pathname)) {
+      throw new SafeRunError('callback_url must be an execution resume URL on the configured n8n origin.')
+    }
+    url = candidate
   }
   if (!result) {
     try {
